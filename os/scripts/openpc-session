@@ -115,19 +115,41 @@ CHROME_ARGS=(
 )
 
 # Setup owns the screen until the customer has entered a license and chosen what
-# to install. Two conditions, both cheap, before the kiosk is used: the setup
-# service answers, and the state says it is not finished. A missing service must
-# not leave a blank screen where a working desktop should be.
+# to install. Two conditions decide the kiosk: the setup service answers, and the
+# state says it is not finished. A missing service must not leave a blank screen
+# where a working desktop should be.
 SETUP_URL="${AMAARA_SETUP_URL:-http://127.0.0.1:8099}"
 SETUP_STATE="${AMAARA_SETUP_STATE:-/var/lib/amaara/setup/state.json}"
 setup_phase() {
   sed -n 's/.*"phase": *"\([a-z]*\)".*/\1/p' "$SETUP_STATE" 2>/dev/null | head -n 1
 }
-if command -v curl >/dev/null 2>&1    && curl -fsS --max-time 15 "$SETUP_URL/healthz" >/dev/null 2>&1    && [ "$(setup_phase)" != "complete" ]; then
+
+# Wait for the setup service to answer instead of probing it once. The service
+# and this unit start together (systemd, and the dev entrypoint which backgrounds
+# it), so a single probe races the bind: it fails, the kiosk is skipped, and the
+# customer's first sight of the box is a bare browser on a search engine rather
+# than the licence screen. Bounded, because a missing service must still leave a
+# working desktop.
+setup_ready() {
+  command -v curl >/dev/null 2>&1 || return 1
+  for _ in $(seq 1 150); do
+    if curl -fsS --max-time 2 "$SETUP_URL/healthz" >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 0.1
+  done
+  return 1
+}
+
+if [ "$(setup_phase)" = "complete" ]; then
+  # Already set up: do not wait on a service this screen will never show.
+  KIOSK_WATCH=0
+elif setup_ready; then
   log "setup is not complete; showing the setup screen at $SETUP_URL"
   CHROME_ARGS+=( --kiosk "$SETUP_URL/" )
   KIOSK_WATCH=1
 else
+  log "setup service did not answer; opening the desktop instead"
   KIOSK_WATCH=0
 fi
 
