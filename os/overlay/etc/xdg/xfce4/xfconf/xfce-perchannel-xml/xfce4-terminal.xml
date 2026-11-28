@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Terminal defaults (xfconf reads $XDG_CONFIG_DIRS, which includes /etc/xdg).
+
+  Without this the dock's Terminal is a stock black XFCE window: the one surface
+  on the desktop that ignores the brand. Everything else - title bars, the shell
+  bar, Settings, the setup screen - is cream and ink, so a black rectangle reads
+  as a foreign app bolted on rather than part of the OS.
+
+  Light rather than dark on purpose: the field is the wallpaper ground and the
+  text is the wordmark ink, which is how the rest of the surface is built. The
+  cursor is Amaara Red so there is exactly one accent, as everywhere else. The
+  monospace face is DejaVu (ships with the image) because Inter is proportional
+  and a terminal needs a fixed advance width.
+-->
+<channel name="xfce4-terminal" version="1.0">
+  <property name="font-use-system" type="bool" value="false" locked="*"/>
+  <property name="font-name" type="string" value="DejaVu Sans Mono 10.5" locked="*"/>
+
+  <property name="color-use-theme" type="bool" value="false" locked="*"/>
+  <property name="color-foreground" type="string" value="#0b0908" locked="*"/>
+  <property name="color-background" type="string" value="#f9f4ee" locked="*"/>
+  <property name="color-cursor" type="string" value="#d72e35" locked="*"/>
+  <property name="color-cursor-foreground" type="string" value="#f9f4ee" locked="*"/>
+
+  <!-- One palette for both appearances: inks and muted tones that sit on cream,
+       with Amaara Red as the only saturated entry. Bright variants are the same
+       hues lifted enough to stay readable, not neon. -->
+  <property name="color-palette" type="string" value="#0b0908;#a8202a;#3f6b3a;#8a6a1f;#2c5378;#7a3b6b;#2e6b6b;#6e6058;#6e6058;#d72e35;#4e8a47;#a8862a;#3a6e9c;#9c4e8a;#3a8a8a;#0b0908" locked="*"/>
+
+  <!-- Hairline scrollbar and no bell: a headless appliance should never beep. -->
+  <property name="misc-bell" type="bool" value="false" locked="*"/>
+  <property name="misc-mouse-wheel-zoom" type="bool" value="false"/>
+  <property name="scrolling-bar" type="string" value="AUTOSCROLLBAR"/>
+  <property name="scrolling-lines" type="int" value="8000"/>
+</channel>
