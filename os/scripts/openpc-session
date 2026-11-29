@@ -44,6 +44,21 @@ export ICEAUTHORITY="$XDG_RUNTIME_DIR/ICEauthority"
 rm -f "$XDG_RUNTIME_DIR/dbus/session-bus"
 dbus-daemon --session --fork --address="$DBUS_SESSION_BUS_ADDRESS"
 
+# A previous run killed without unwinding leaves /tmp/.X<n>-lock behind. Xvfb
+# then refuses that display, this unit exits, and the supervisor restarts it
+# forever: the desktop never comes back and the box looks dead until it is
+# rebooted. Clear the lock only when the process that wrote it is actually gone,
+# so a live X server is never disturbed.
+DISPLAY_N="${DISPLAY_NUM#:}"
+X_LOCK="/tmp/.X${DISPLAY_N}-lock"
+if [ -e "$X_LOCK" ]; then
+  X_HOLDER="$(tr -dc '0-9' < "$X_LOCK" 2>/dev/null || true)"
+  if [ -z "$X_HOLDER" ] || ! kill -0 "$X_HOLDER" 2>/dev/null; then
+    log "clearing stale $X_LOCK (pid ${X_HOLDER:-unknown} is gone)"
+    rm -f "$X_LOCK" || true
+  fi
+fi
+
 # Xvfb must be listening before XFCE starts, otherwise the session dies with
 # "cannot open display" on a slow boot.
 Xvfb "$DISPLAY_NUM" -screen 0 "$SCREEN" -nolisten tcp -noreset &
@@ -108,13 +123,31 @@ SETUP_STATE="${AMAARA_SETUP_STATE:-/var/lib/amaara/setup/state.json}"
 setup_phase() {
   sed -n 's/.*"phase": *"\([a-z]*\)".*/\1/p' "$SETUP_STATE" 2>/dev/null | head -n 1
 }
-if command -v curl >/dev/null 2>&1    && curl -fsS --max-time 15 "$SETUP_URL/healthz" >/dev/null 2>&1    && [ "$(setup_phase)" != "complete" ]; then
+# Wait for the setup service to answer instead of probing it once. The service
+# and this unit start together, so a single probe races the bind and drops the
+# kiosk. Bounded, because a missing service must still leave a working desktop.
+setup_ready() {
+  command -v curl >/dev/null 2>&1 || return 1
+  for _ in $(seq 1 150); do
+    if curl -fsS --max-time 2 "$SETUP_URL/healthz" >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 0.1
+  done
+  return 1
+}
+
+if [ "$(setup_phase)" = "complete" ]; then
+  # Already set up: do not wait on a service this screen will never show.
+  OPENPC_SETUP_KIOSK=0
+elif setup_ready; then
   log "setup is not complete; showing the setup screen at $SETUP_URL"
   CHROME_ARGS+=( --kiosk "$SETUP_URL/" )
   # Remember we took the setup-kiosk path so the watcher (started after launch)
   # can hand the screen over when setup finishes.
   OPENPC_SETUP_KIOSK=1
 else
+  log "setup service did not answer; opening the desktop instead"
   OPENPC_SETUP_KIOSK=0
 fi
 
