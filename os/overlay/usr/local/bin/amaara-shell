@@ -551,7 +551,8 @@ class LockScreen(Gtk.Window):
         self.present()
         GLib.timeout_add(120, self._raise)
         GLib.timeout_add_seconds(10, self.tick)
-        self.state = "locked"
+        # State advances to "locked" only after the fade lands; setting it here
+        # would lie about a transition that the appliance can still see.
 
     def _raise(self) -> bool:
         # fullscreen() before mapping is advisory; ask again once the window
@@ -601,6 +602,8 @@ class Launcher(Gtk.Window):
     def __init__(self, lock_screen: LockScreen) -> None:
         super().__init__(type=Gtk.WindowType.TOPLEVEL)
         self.lock_screen = lock_screen
+        # Motion state: hidden -> shown -> dismissing -> hidden.
+        self.state = "hidden"
         self.set_decorated(False)
         self.set_skip_taskbar_hint(True)
         self.set_skip_pager_hint(True)
@@ -762,7 +765,15 @@ class Launcher(Gtk.Window):
                 launch(argv)
 
     def _dismiss(self) -> None:
-        animate(self, opacity=0.0, duration=90, on_done=self.hide)
+        if getattr(self, "state", None) == "dismissing":
+            return
+        self.state = "dismissing"
+        animate(self, opacity=0.0, duration=90, on_done=self._finish_dismiss)
+
+    def _finish_dismiss(self) -> None:
+        self.hide()
+        self.set_opacity(1.0)
+        self.state = "hidden"
 
     def _on_focus_out(self, *_args) -> bool:
         self._dismiss()
@@ -800,6 +811,7 @@ class Launcher(Gtk.Window):
         width = 620
         self.resize(width, min(560, screen_height() - 160))
         self.move((screen_width() - width) // 2, max(60, screen_height() // 6))
+        self.state = "shown"
         self.present()
         self.entry.grab_focus()
         animate(self, y=max(60, screen_height() // 6 - 18), duration=120)
