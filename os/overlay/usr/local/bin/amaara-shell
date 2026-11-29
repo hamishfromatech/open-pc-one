@@ -726,6 +726,12 @@ class Launcher(Gtk.Window):
             self.results.append((name, argv))
             if len(self.results) >= 60:
                 break
+        if not self.results:
+            empty = Gtk.Label(label="Nothing matches.")
+            empty.set_xalign(0)
+            empty.get_style_context().add_class("empty")
+            self.list.add(empty)
+            self.list.show_all()
         self.head.set_text(f"Applications · {len(self.results)}" if needle else "Applications")
         self.current = 0
         self._paint_selection()
@@ -984,6 +990,11 @@ class Switcher(Gtk.Window):
             row.add(label)
             row.connect("activate", lambda _r, w=wid: self._raise_and_hide(w))
             self.list_box.add(row)
+        if not self.list_box.get_children():
+            empty = Gtk.Label(label="Nothing else open.")
+            empty.set_xalign(0)
+            empty.get_style_context().add_class("empty")
+            self.list_box.add(empty)
         self.list_box.show_all()
 
     def _raise_and_hide(self, wid: str) -> None:
