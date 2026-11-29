@@ -223,6 +223,7 @@ class Shell:
         self.lock_screen = LockScreen(on_lock=self._cover_surfaces,
                                       on_unlock=self._reveal_surfaces)
         self.launcher = Launcher(self.lock_screen)
+        self.switcher = Switcher()
         self.bar = self._bar()
         self.dock = self._dock()
         self._last_volume = _volume()
@@ -270,12 +271,17 @@ class Shell:
         self.app_label = Gtk.Label(label="")
         self.app_label.get_style_context().add_class("app")
         self.app_label.set_ellipsize(3)  # Pango ellipsize middle
+        self.app_button = Gtk.Button()
+        self.app_button.set_relief(Gtk.ReliefStyle.NONE)
+        self.app_button.set_focus_on_click(False)
+        self.app_button.add(self.app_label)
+        self.app_button.connect("clicked", lambda _b: self.switcher.toggle())
 
         left = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
         left.pack_start(self.rule, False, False, 0)
         left.pack_start(word, False, False, 0)
         left.pack_start(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL), False, False, 6)
-        left.pack_start(self.app_label, False, False, 0)
+        left.pack_start(self.app_button, False, False, 0)
 
         right = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
         self.net = Gtk.Label(label="")
@@ -901,6 +907,104 @@ class NotificationStore:
 
     def mark_read(self) -> None:
         self.unread = 0
+
+
+class Switcher(Gtk.Window):
+    """Our replacement for the stock Alt-Tab switcher: a branded, raisable overlay
+    driven by the real window list rather than the WM's own chrome."""
+
+    def __init__(self) -> None:
+        super().__init__(type=Gtk.WindowType.TOPLEVEL)
+        self.set_decorated(False)
+        self.set_resizable(False)
+        self.set_skip_taskbar_hint(True)
+        self.set_skip_pager_hint(True)
+        self.set_keep_above(True)
+        self.set_app_paintable(True)
+        screen = self.get_screen()
+        visual = screen.get_rgba_visual()
+        if visual is not None and screen.is_composited():
+            self.set_visual(visual)
+        self._rows: list[tuple[str, str]] = []
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        box.get_style_context().add_class("switcher")
+        title = Gtk.Label(label="Switch app")
+        title.get_style_context().add_class("switcher-title")
+        box.pack_start(title, False, False, 6)
+        self.list_box = Gtk.ListBox()
+        self.list_box.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        box.pack_start(self.list_box, True, True, 0)
+        hint = Gtk.Label(label="Esc to close")
+        hint.get_style_context().add_class("switcher-hint")
+        box.pack_start(hint, False, False, 4)
+        self.add(box)
+        self.connect("key-press-event", self._on_key)
+        self.set_default_size(360, 280)
+
+    def _list_windows(self) -> list[tuple[str, str]]:
+        """Real window ids and titles, never a hard-coded list."""
+        result: list[tuple[str, str]] = []
+        if shutil.which("wmctrl") is not None:
+            try:
+                out = subprocess.run(["wmctrl", "-l"], capture_output=True, text=True,
+                                     timeout=2).stdout
+                for line in out.splitlines():
+                    parts = line.split(None, 3)
+                    if len(parts) >= 4:
+                        result.append((parts[0], parts[3]))
+            except (OSError, subprocess.SubprocessError):
+                pass
+        elif shutil.which("xdotool") is not None:
+            try:
+                out = subprocess.run(["xdotool", "search", "--name", ""],
+                                     capture_output=True, text=True, timeout=2).stdout
+                for wid in out.split():
+                    name = subprocess.run(["xdotool", "getwindowname", wid],
+                                          capture_output=True, text=True, timeout=2).stdout.strip()
+                    if name and not name.startswith("amaara-shell"):
+                        result.append((wid, name))
+            except (OSError, subprocess.SubprocessError):
+                pass
+        # Our own surfaces are not an app a person is switching to.
+        return [(wid, name) for wid, name in result if not name.startswith("amaara-shell")]
+
+    def _raise_window(self, wid: str) -> None:
+        if shutil.which("wmctrl") is not None:
+            subprocess.run(["wmctrl", "-i", "-a", wid], check=False, timeout=2)
+        elif shutil.which("xdotool") is not None:
+            subprocess.run(["xdotool", "windowactivate", wid], check=False, timeout=2)
+
+    def refresh(self) -> None:
+        for child in self.list_box.get_children():
+            self.list_box.remove(child)
+        for wid, title in self._list_windows():
+            row = Gtk.ListBoxRow()
+            label = Gtk.Label(label=title[:60])
+            label.set_xalign(0.0)
+            row.add(label)
+            row.connect("activate", lambda _r, w=wid: self._raise_and_hide(w))
+            self.list_box.add(row)
+        self.list_box.show_all()
+
+    def _raise_and_hide(self, wid: str) -> None:
+        self._raise_window(wid)
+        self.hide()
+
+    def toggle(self) -> None:
+        if self.get_visible():
+            self.hide()
+            return
+        self.refresh()
+        self.set_position(Gtk.WindowPosition.CENTER)
+        width = max(360, (screen_width() // 3))
+        self.resize(width, min(420, screen_height() // 2))
+        self.show_all()
+
+    def _on_key(self, _widget, event) -> bool:
+        if event.keyval == Gdk.KEY_Escape:
+            self.hide()
+            return True
+        return False
 
 
 class Centre(Gtk.Window):
