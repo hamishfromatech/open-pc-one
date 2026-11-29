@@ -191,8 +191,22 @@ button.action:hover {{ background: rgba(215,46,53,0.08); }}
 .osd-body {{ background: rgba(11,9,8,0.88); border-radius: 14px; padding: 12px 18px; }}
 .osd-icon {{ color: {CREAM_SOLID}; font-size: 13px; }}
 .osd-label {{ color: {CREAM_SOLID}; font-size: 13.5px; }}
-"""
 
+/* App switcher: branded, no stock selection colour. */
+.switcher {{
+  background: {CREAM}; border: 1px solid {HAIR}; border-radius: 16px; padding: 14px; color: {INK};
+}}
+.switcher-title {{ font-family: "DejaVu Serif", serif; font-weight: 700; font-size: 17px;
+  color: {INK}; padding: 0 0 6px 0; }}
+.switcher-hint {{ color: {MUTED}; font-size: 11.5px; padding: 6px 0 0 0; }}
+.switcher row {{ background: transparent; color: {INK}; border-radius: 10px;
+  padding: 8px 10px; transition: background 120ms ease; }}
+.switcher row:hover {{ background: rgba(228,214,202,0.75); }}
+.switcher row:selected {{ background: transparent; }}
+.switcher row:active {{ background: transparent; }}
+.switcher row.active, .switcher row.on {{ background: rgba(215,46,53,0.14); }}
+.switcher row.active label, .switcher row.on label {{ color: {INK}; font-weight: 600; }}
+"""
 
 def css() -> Gtk.CssProvider:
     provider = Gtk.CssProvider()
@@ -938,7 +952,10 @@ class Switcher(Gtk.Window):
         title.get_style_context().add_class("switcher-title")
         box.pack_start(title, False, False, 6)
         self.list_box = Gtk.ListBox()
-        self.list_box.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        # No GTK selection painting: the active row carries our brand state, so the
+        # theme's selection colour can never come back.
+        self.list_box.set_selection_mode(Gtk.SelectionMode.NONE)
+        self.list_box.set_activate_on_single_click(True)
         box.pack_start(self.list_box, True, True, 0)
         hint = Gtk.Label(label="Esc to close")
         hint.get_style_context().add_class("switcher-hint")
@@ -995,6 +1012,12 @@ class Switcher(Gtk.Window):
             empty.set_xalign(0)
             empty.get_style_context().add_class("empty")
             self.list_box.add(empty)
+        # Brand the active row ourselves instead of relying on GTK selection.
+        rows = [c for c in self.list_box.get_children()
+                if isinstance(c, Gtk.ListBoxRow)]
+        if rows:
+            rows[0].get_style_context().add_class("active")
+            rows[0].get_style_context().add_class("on")
         self.list_box.show_all()
 
     def _raise_and_hide(self, wid: str) -> None:

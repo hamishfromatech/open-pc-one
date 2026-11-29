@@ -163,3 +163,21 @@ def test_panels_ask_for_a_size_instead_of_resizing():
     centre = source.split("class Centre")[1].split("class Osd")[0]
     assert "set_size_request(" in centre, "the centre must request its size"
     assert "self.set_resizable(False)" in centre
+
+
+def test_switcher_branded_active_row():
+    source = SHELL.read_text()
+    css = re.search(r'BAR_CSS = f"""(.*?)"""', source, re.DOTALL).group(1)
+    for selector in (
+        ".switcher",
+        ".switcher-title",
+        ".switcher-hint",
+    ):
+        assert selector in css, f"{selector} missing from the stylesheet"
+    switcher = source.split("class Switcher")[1].split("class Centre")[0]
+    assert "Gtk.SelectionMode.NONE" in switcher
+    assert 'add_class("active")' in switcher or 'add_class("on")' in switcher
+    selected_block = css[css.find(".switcher row:selected") : css.find(".switcher row:selected") + 80]
+    assert "transparent" in selected_block
+    for blue in ("#0000ff", "#0000FF", "blue", "rgb(0, 0, 255)", "rgba(0,0,255"):
+        assert blue.lower() not in css.lower(), f"theme blue leaked: {blue}"
