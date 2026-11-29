@@ -14,10 +14,10 @@ FILES = Path(__file__).resolve().parents[2] / "os" / "overlay" / "usr" / "local"
 
 
 def load_module():
-    spec = importlib.util.spec_from_file_location("amaara_files", FILES)
-    assert spec and spec.loader
+    loader = importlib.machinery.SourceFileLoader("amaara_files", str(FILES))
+    spec = importlib.util.spec_from_loader("amaara_files", loader)
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    loader.exec_module(module)
     return module
 
 

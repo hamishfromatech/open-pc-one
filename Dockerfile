@@ -9,7 +9,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
-    PYTHONPATH=/app/services/engine/src:/app/services/provisioning/src:/app/services/led/src
+    PYTHONPATH=/app/services/engine/src:/app/services/provisioning/src:/app/services/led/src:/usr/lib/python3/dist-packages
 
 WORKDIR /app
 

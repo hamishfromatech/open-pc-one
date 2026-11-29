@@ -24,5 +24,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: build the dev image
         run: docker build --tag open-pc-one-dev .
+      - name: verify gi imports in the dev image
+        run: docker run --rm open-pc-one-dev python3 -c "import gi; print(gi.__file__)"
       - name: run the suite inside the container
         run: docker run --rm open-pc-one-dev make test PYTHON=python3
