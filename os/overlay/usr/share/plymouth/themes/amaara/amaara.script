@@ -1,0 +1,13 @@
+# AmaaraOS boot splash. Cream wordmark on ink. No raw init output.
+Window.SetBackgroundTopColor(0.043, 0.035, 0.031);
+Window.SetBackgroundBottomColor(0.043, 0.035, 0.031);
+
+title = Image.Text("AmaaraOS", 0.976, 0.957, 0.933, 34, "Inter");
+sprite = Sprite(title);
+sprite.SetX((Window.GetWidth() - title.GetWidth()) / 2);
+sprite.SetY((Window.GetHeight() - title.GetHeight()) / 2 - 16);
+
+tag = Image.Text("loading your machine", 0.596, 0.537, 0.494, 12, "Inter");
+tag_sprite = Sprite(tag);
+tag_sprite.SetX((Window.GetWidth() - tag.GetWidth()) / 2);
+tag_sprite.SetY(sprite.GetY() + 42);

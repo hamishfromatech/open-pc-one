@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Amaara
+Description=AmaaraOS boot splash
+ModuleName=script
+
+[plymouth Theme:script]
+ImageDir=/usr/share/plymouth/themes/amaara
+ScriptFile=amaara.script

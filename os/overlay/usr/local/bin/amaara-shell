@@ -461,6 +461,8 @@ class LockScreen(Gtk.Window):
         super().__init__(type=Gtk.WindowType.TOPLEVEL)
         self.on_lock = on_lock
         self.on_unlock = on_unlock
+        # Motion state for the cover: hidden -> locking -> locked -> unlocking.
+        self.state = "hidden"
         self.set_decorated(False)
         self.set_keep_above(True)
         self.set_skip_taskbar_hint(True)
@@ -538,15 +540,18 @@ class LockScreen(Gtk.Window):
     def lock(self) -> None:
         if self.on_lock is not None:
             self.on_lock()
+        self.state = "locking"
         self.set_opacity(0.0)
         self.show_all()
-        animate(self, opacity=1.0, duration=200)
+        animate(self, opacity=1.0, duration=200,
+                on_done=lambda: setattr(self, "state", "locked"))
         # The bar and the dock are keep-above too, so "on top" is decided by X
         # stacking order: raise again once the window is mapped, or the cover
         # comes up *behind* the shell it is supposed to hide.
         self.present()
         GLib.timeout_add(120, self._raise)
         GLib.timeout_add_seconds(10, self.tick)
+        self.state = "locked"
 
     def _raise(self) -> bool:
         # fullscreen() before mapping is advisory; ask again once the window
@@ -558,7 +563,14 @@ class LockScreen(Gtk.Window):
         return self.get_visible()
 
     def unlock(self) -> None:
+        # Animate out so unlocking is its own motion state rather than a cut.
+        self.state = "unlocking"
+        animate(self, opacity=0.0, duration=160, on_done=self._finish_unlock)
+
+    def _finish_unlock(self) -> None:
         self.hide()
+        self.set_opacity(1.0)
+        self.state = "hidden"
         if self.on_unlock is not None:
             self.on_unlock()
 
