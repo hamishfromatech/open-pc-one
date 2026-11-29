@@ -1,129 +1,113 @@
 # AmaaraOS session/window architecture decision
 
-Status: decided. Owner: Ferris (Senior Rust Engineer). Parent: AmaaraOS full branded OS experience. Issue scope: AmaaraOS session/window architecture spike.
+Status: decided (revised by board directive 2026-11-29). Owner: Ferris (Senior Rust Engineer). Parent: THE-150 AmaaraOS full branded OS experience. Issue: THE-152.
 
-## 1. Recommendation
+## 1. Framing
 
-**Keep Option A: Debian/XFCE as the plumbing, branded and locked down.**
+This is no longer a "keep XFCE vs rewrite the compositor" choice. Per the board (THE-152 wake) and the SPEC revision underway in THE-151:
 
-Specifically: keep Xvfb + xfwm4 + xfdesktop4 + xfsettingsd + xfce4-session as
-the session core, but own everything the user sees: the top bar and dock
-(`amaara-shell`), the notification centre and OSD, the launcher, the lock
-cover, `/etc/xdg` system defaults that lock the branded theme and wallpaper, a
-branded xfwm4 theme, and `amaara-settings` / `amaara-shell` as first-class apps.
-No Wayland compositor and no purpose-built compositor in v1.
+- **"Keep XFCE and theme it" is an interim v1 migration step, not the final state.**
+- **No v1 deferral** for chrome, Browser/Files/Terminal theming, boot splash, or recovery UX. Everything that defines the OS brand lands in v1.
+- The deliverable here is a **v1 vs v2 plan** plus a **serious evaluation of an owned session/compositor path**, including the real cost of stripping stock xfwm titlebars, menus and Alt-Tab.
 
-Option A is what the shipped session already is (`os/scripts/openpc-session`,
-`os/overlay/etc/xdg/xfce4/xfce4-session.rc`). This decision records why that
-path stands, what we remove next, and what we explicitly do not build.
+## 2. Recommendation (two-stage)
 
-## 2. Evaluation matrix
+**v1 (shippable): stay on Xorg/XFCE plumbing, but remove every piece of stock chrome that touches the primary flow, owning the surfaces and the window switcher.** No compositor rewrite in v1; the risk is not worth it on the appliance and it would not unblock the brand work, which is a surface problem, not a compositing problem.
 
-| Criterion | Option A — branded XFCE/xfwm | Option B — Wayland compositor (wlroots) | Option C — purpose-built Rust/Smithay compositor |
+**v2 (target): migrate to an owned Wayland session** based on a wlroots compositor (Sway/wlroots or cage-style single-surface shell) + an owned shell via wlr-layer-shell. Rust/Smithay custom compositor is held as the **v3 contingency** if wlroots cannot meet the appliance's input/render needs, not as the v2 plan.
+
+Rationale for the two-stage shape and the B-over-C call: see sections 4-6.
+
+## 3. Evaluation matrix (v1 lens)
+
+| Criterion | A - branded XFCE/xfwm (interim v1) | B - Wayland/wlroots + owned shell | C - Rust/Smithay compositor |
 |---|---|---|---|
-| Visible control over chrome | High: theme + lock xfconf + owned shell | Very high: owned shell mandatory | Total, but only after paying the build cost | 
-| Effort to prove | Low — already scripted and testable on a VM | High — rewrite session + input + render | Very high — multi-week; contradicts "do not start a multi-week compositor build" |
-| Risk | Low–medium: known upstream `xfwm4` (title-text bug open) | Medium–high: new driver/protocol surface on a 6 W appliance | High: correctness of input, compositing, recovery |
-| Driver / compatibility impact | None: Debian Xorg stack unchanged | Wayland driver feature matrix; proprietary app paths | Same as B, plus our own bugs |
-| Recovery path | Boot previous A/B root slot + xfwm theme fallback already documented | New failure modes: compositor crash = no display | Same, worse: entire desktop depends on our code |
-| Testability | High: existing `test_shell.py`, `test_theme.py`, `test_branding.py`, VM/VNC | Medium: wlroots headless backends need new harness | Low initially; needs our own headless harness |
-| Migration cost to next option later | Low: theme/XFCE assets are disposable; surfaces already behind our own binaries | N/A | N/A |
+| Visible control over chrome | High after removing decorations (section 6.1) | Total | Total |
+| Effort to ship v1 brand | Low-medium (surface work + theme removal) | High (session + input + render + driver matrix) | Very high (multi-week; would slip v1) |
+| Risk to appliance | Low: Xorg path proven, recovery exists | Medium-high: compositor crash = no display on 6 W box | High: correctness of input/compositing/recovery |
+| Driver / compatibility | None: Debian Xorg stack unchanged | Wayland driver matrix; proprietary/EGL paths | Same as B plus our own bugs |
+| Recovery path | A/B slots + xfwm theme fallback + amaara-recover on TT2 | New failure modes | Same, worse |
+| Testability | High: existing tests + VM/VNC | Medium: wlroots headless backends need new harness | Low initially; our own harness |
+| Migration cost to next stage | Low: theme/XFCE assets disposable; surfaces already our binaries | N/A | N/A |
 
-## 3. Why not B or C
+## 4. Why not B or C for v1
 
-- The appliance is a headless Open-PC: the desktop exists for the agent and for
-  a VNC/noVNC dev view. A compositor rewrite buys "fully ours" at the cost of
-  correctness and maintenance time we do not have in v1.
-- Chromium (kiosk then agent desktop) is the primary surface. Its X11 path is
-  proven; its Wayland path on this hardware is not. Staying on Xorg keeps one
-  less unknown off the critical path.
-- Recovery matters more than ownership on a read-only-root appliance. xfwm4 +
-  session fallback + A/B slots + three-try boot counter already give that.
-- The owned surfaces (bar, dock, launcher, lock, notifications, settings) are
-  already Python/GTK binaries that draw on top of XFCE, so the user-visible OS
-  is already ours; only the frame and the wallpaper are XFCE's.
+- The brand work is **surface**: top bar, dock, launcher, lock, switcher, settings, wallpaper, branded xfwm theme. None of it needs a compositor change. Doing B first would spend 6-10 engineer-weeks of risk and not improve any user-visible outcome v1 depends on.
+- Chromium is the primary surface and its X11 path (kiosk -> agent desktop) is proven. Its Wayland path on this hardware is not. Staying on Xorg keeps one unknown off the critical path.
+- Recovery matters more than ownership on a read-only-root appliance. The v1 path keeps A/B slots, three-try boot counter, amaara-recover on TT2, and systemd session restart.
+- The / root is read-only and updates are A/B. A compositor crash loop that strands the display is a bricking risk; Xorg + xfwm has a known-good fallback (xfwm4 theme absent -> previous theme; session unit restart).
 
-## 4. What stays Debian/XFCE (the plumbing)
+## 5. v2 target and why B over C
 
-- Xvfb (virtual display, the only display on the appliance).
-- xfce4-session, xfwm4 (window manager / frames), xfdesktop4, xfsettingsd.
-- GTK3 + GTK defaults, the default session file
-  (`os/overlay/etc/xdg/xfce4/xfce4-session.rc`).
-- Stock GTK theme geometry we do not own (icon theme Papirus, fonts Inter/DejaVu).
-- Thunar, xfce4-terminal, Chromium as the four themed apps.
+- Goal of v2: **zero stock chrome in the primary flow** and **no Xorg server**. Only B or C gets there; A's Xorg split always leaves some stock dependency.
+- **Choose B (wlroots-based) for v2**, not C, because: wlroots absorbs the driver/protocol correctness tax; we still own the shell, key bindings and Alt-Tab; builds like sway/wlroots/cage already prove appliance-scale deployment; testability via wlroots's headless backend is better than building our own.
+- **Hold C (Smithay custom) as a v3 contingency**, triggered only if wlroots fails a measured requirement (e.g., single-app kiosk mode under 200 MB RSS, touch/hid input matrix, or sub-100 ms first-frame on the appliance). Do not greenfield it otherwise.
+- Migration trigger for v2: when (a) the v1 window switcher/titlebar stripping proves fragile on hardware, or (b) the brand surface needs effects the Xorg stack cannot provide. Record the date/trigger in this file when it fires.
 
-These stay because they are correct, maintained upstream, and headless-friendly.
-They are not branded and must not appear as branded chrome (see section 6).
+## 6. Stock XFCE chrome removal in v1 - cost and plan (no compositor)
 
-## 5. What becomes Amaara (owned)
+This is the hard requirement. Work items, with realistic effort (engineer-days) and risk. None are deferred to v2.
 
-- `amaara-shell`: top bar (30 px) + dock (64 px) + launcher + lock cover +
-  notification centre + OSD. It replaces `xfce4-panel` entirely
-  (`os/tests/test_shell.py::test_the_session_starts_the_shell_and_not_a_panel`).
-- `amaara-settings`: About/Display/Network/Audio/Software/Agent/Updates/A-B roots.
-- Window manager frame: branded xfwm4 theme "Amaara" (theme dir generated by
-  `os/brand/make-xfwm-theme.py`).
-- Wallpaper: generated by `os/brand/make-wallpaper.py`.
-- `/etc/xdg` system defaults + locked xfconf (`theme` locked to `*`).
-- GTK defaults (`gtk-font-name=Inter`, `gtk-icon-theme-name=Papirus`).
-- First-boot setup surface and lock screen.
+### 6.1 xfwm titlebars (decorations) - ~3-5 days
 
-## 6. Stock XFCE chrome removal plan (precise, no compositor)
+- Approach: keep xfwm4 as the window manager (for ICCCM/EWMH correctness and resize/move) but render **no titlebar**. Apply via the xfwm theme: set the titlebar height to 0 and empty button layout in themerc, plus lock xfconf button_layout to empty. If xfwm still paints a 1px grip or empty frame, fall back to disabling decorations per window at map time in amaara-shell by setting _MOTIF_WM_HINTS (MWM_DECOR_NONE) on managed client windows before they realise; amaara-shell already owns focus so it can do this.
+- Cost is mostly verification on the appliance: Xvfb/VNC dev runs do not exercise the exact Xorg driver used on the box. Hardware QA item.
+- No need to write a WM. The binding lever (owned shell enumerates windows, sets hints, draws its own title treatment as an overlay if desired) keeps us on Xorg.
 
-Open items, in order:
+### 6.2 Alt-Tab / window switcher - ~2-3 days
 
-1. **Window title text in the xfwm theme is currently invisible.** This is the
-   single piece of stock-feeling chrome. Fix path: bisect `themerc` starting from
-   the `Default` theme baseline (which renders text), keeping only our colour
-   symbol lines, until the rendering difference is isolated. Do not change font
-   size/colour guesses again — those four hypotheses were experimentally
-   eliminated (see `os/BRAND.md`).
-2. **`xfce4-panel` must stay absent** from the image package list (already tested).
-3. **Failsafe boot log noise.** `xfce4-session` logs one "Unable to launch
-   xfce4-panel" on the failsafe path. Options considered:
-   - Start `xfwm4` before `xfce4-session` in `openpc-session`; or
-   - Remove panels via the default session file only (current state).
-   Keep the documented ordering change as a hardware verification item; do not
-   assert it in a test until it runs on the box.
-4. **Dock icons.** Currently fall back to Papirus theme icons; move owned icons
-   to `/usr/share/amaara/icons` and update `amaara-shell` lookups. Until then the
-   Papirus fallback must never render a blank square (handled, see experience spec 2.9).
-5. **App theming seams.** Browser/Files/Terminal are stock binaries themed via GTK
-   defaults and palette only; no rebrand in v1 (explicit non-goal).
+- Disable xfwm4's Alt-Tab binding in xfconf (map it to no-op) and implement the switcher in amaara-shell: an overlay listing top-level _NET_CLIENT_LIST windows with live previews? v1 ships a **text/icon list** (title + app icon + focus highlight), driven by _NET_CLIENT_LIST_STACKING, raised on Alt+Tab and closed on release. Preview thumbnails are v2.
+- Cost is input handling: amaara-shell must grab Alt-Tab and release it. If grab fails, stock switcher leaks - test on hardware.
+- Keyboard shortcuts already live in amaara-shell (Super+arrows, Super+W/F/D, workspace paging); extend that table.
 
-## 7. Critical path prototype
+### 6.3 Stock menus (desktop right-click, app menu, xfwm window menu) - ~1-2 days
 
-Prototype location: `os/prototype/` (runnable launcher + critical-path check).
+- Disable desktop menu: xfdesktop config show_menu=false / disable right-click via xfconf on xfdesktop.
+- Replace with amaara-shell context chrome where we own a surface; otherwise windows provide their own (Chromium/Thunar/terminal already have menus).
+- Lock the root window so no stock menu appears on empty desktop click.
+- Remove any panel/menu references from autostart (already asserted by test_shell.py).
 
-Critical path exercised:
+### 6.4 Browser/Files/Terminal re-skin - in v1, themed (no rebrand) - ~3-5 days
 
-1. Start session: `Xvfb :0` ready, then `xfce4-session` +
-   `xfwm4` + `xfdesktop`, then `amaara-shell`.
-2. Open the four apps from the dock/launcher: Browser (Chromium), Files (Thunar),
-   Terminal (xfce4-terminal), Settings (amaara-settings).
-3. Focus/switch windows via bar, dock, and keyboard shortcuts
-   (`Super+arrows`, `Super+W/F/D`, workspace paging) — ranked by the
-   `amaara-shell` surface.
-4. Recover: window manager fallback (xfwm theme absent → previous theme) and
-   session unit restart under systemd; A/B slot boot counter + `amaara-recover` handle root-slot
-   failure.
+- No longer deferred. Themed via GTK defaults + amaara icon/colour tokens and, for Chromium, command-line flags (--gtk-version, kiosk/fullscreen policy, homepage, user-agent stays stock). For Thunar/terminal: palette, font, icon theme locked via /etc/xdg defaults.
+- What is **not** in v1: full Chromium internal rebrand (user-agent, embedded UI strings) - that stays an explicit v2 item because the effort (~2-3 weeks) is not justified by the brand value; the spec 2.7 table's "deferred" for Chromium rebranding is the one that stands, because it is a different axis (engineering cost vs. brand surface, not deferral of chrome).
 
-Recovery evidence lives at the session level: `os/scripts/openpc-session` exits
-non-zero on Chrome exit so systemd restarts the unit and the LED reflects the
-failure instead of pretending the desktop is up.
+### 6.5 Boot splash + recovery UX - in v1 (parallel, THE-151)
 
-## 8. Non-goals (do not silently expand)
+- Branded handoff from systemd to the session (no raw init output) - designed handoff, no Plymouth dependency required in v1.
+- First-run setup (licence -> model -> network -> handover, keyboardless) with brand tokens and branded error states.
+- amaara-recover owned terminal surface on TT2 is shipped (see os/RECOVERY.md).
+- Failed-update + rollback deterministic shell with branded progress text in settings/setup.
 
-- No compositor (Wayland or custom) in v1.
-- No Chromium/Thunar/terminal rebrand in v1.
-- Branded recovery UI is handled separately (`os/RECOVERY.md`, `amaara-recover` on TT2); session scope is N/A.
-- No per-app window decoration beyond xfwm4's.
-- No kernel/graphical login (autologin `openpc`, kiosk handover first).
+## 7. v1 vs v2 responsibility split
 
-## 9. Related artifacts
+**v1 (this repo, interim on Xorg):** Xvfb + xfwm4 (decorationless) + xfdesktop + xfsettingsd + session core, plus owned shell/switcher/settings/lock/notifications, branded wallpaper + frame (decorationless), themed Browser/Files/Terminal, boot/recovery UX owned, A/B root slots + recovery.
 
-- `os/scripts/openpc-session` — session launcher.
-- `os/overlay/etc/xdg/xfce4/xfce4-session.rc` — default session.
-- `os/overlay/usr/share/themes/Amaara/xfwm4/` — branded frame.
-- `os/brand/make-xfwm-theme.py`, `os/brand/make-wallpaper.py`.
-- `os/tests/test_shell.py`, `os/tests/test_theme.py`, `os/tests/test_branding.py`.
+**v2 (owned Wayland session, Option B):** wlroots compositor + owned shell, no Xorg, no xfwm, no xfdesktop/right-click menus. Carried over unchanged from v1: amaara-shell UI, amaara-settings, brand tokens, app theming.
+
+**v3 (contingency, Option C):** custom Rust/Smithay compositor - only if v2 fails a measured requirement.
+
+## 8. Non-goals (held, do not expand silently)
+
+- No custom compositor in v1 (Option A stays, even though it is interim).
+- No Chromium internal rebrand in v1.
+- No per-app window decoration beyond what section 6.1 mandates.
+- No graphical login (autologin openpc, kiosk handover first).
+
+## 9. Critical path (unchanged, extended)
+
+1. Start session: Xvfb ready -> xfce4-session + xfwm4 (decorationless) + xfdesktop -> amaara-shell.
+2. Open the four apps: Browser, Files, Terminal, Settings.
+3. Focus/switch windows via bar, dock, and the new owned Alt-Tab switcher; Super+ shortcuts.
+4. Recover: window-manager theme fallback, session unit restart, A/B slot boot counter + amaara-recover on TT2.
+
+Prototype: os/prototype/run.sh + os/prototype/critical_path.py (extended in this revision to assert the decorationless/no-panel/owned-switcher surfaces).
+
+## 10. Related artifacts
+
+- os/scripts/openpc-session - session launcher.
+- os/overlay/etc/xdg/xfce4/xfce4-session.rc - default session.
+- os/brand/make-xfwm-theme.py, os/brand/make-wallpaper.py.
+- os/tests/test_shell.py, test_theme.py, test_branding.py, and test_boot_recovery.py.
+- os/RECOVERY.md, amaara-recover, amaara-recovery.service.
+- Parent spec revision: THE-151 (os/experience-spec.md).
