@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""amaara-terminal — the AmaaraOS terminal.
+
+Built on VTE (the same engine as the upstream terminal) so the emulator
+stays correct, but every piece of chrome is ours: brand palette, brand type,
+no menu bar, no toolbar, no settings dialog. The work the terminal does
+(stay on this box, show this directory, run this shell) is inherited from
+the VT; the look is not.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Vte", "2.91")
+from gi.repository import Gdk, GLib, Gtk, Vte  # noqa: E402
+
+CREAM = "#F9F4EE"
+INK = "#0B0908"
+MUTED = "#6E6058"
+RED = "#D72E35"
+HAIR = "#E4D6CA"
+CSS = f"""
+* {{ font-family: "Inter", "DejaVu Sans Mono", monospace; font-size: 13.5px; }}
+window {{ background: {CREAM}; color: {INK}; }}
+headerbar {{ background: {CREAM}; border-bottom: 1px solid {HAIR}; color: {INK}; }}
+.terminal-container {{ background: {CREAM}; padding: 12px; }}
+title {{ color: {INK}; font-weight: 700; }}
+"""
+
+
+def main() -> int:
+    Gtk.init(sys.argv)
+
+    # Brand palette: cream field, ink text, Amaara red cursor, ink selection.
+    fg = Gdk.RGBA()
+    fg.parse(INK)
+    bg = Gdk.RGBA()
+    bg.parse(CREAM)
+    cursor = Gdk.RGBA()
+    cursor.parse(RED)
+    cursor_fg = Gdk.RGBA()
+    cursor_fg.parse(CREAM)
+    palette = [
+        CREAM, "#A8202A", "#2F7D4F", "#C9A227",
+        "#1F5FA8", "#8A3FA0", "#2A8A8A", "#6E6058",
+        INK, RED, "#3DA86A", "#E5C04A",
+        "#4FA0E8", "#B06AD8", "#5EC6C6", "#0B0908",
+    ]
+    rgbs = [Gdk.RGBA() for _ in palette]
+    for rgba, hexv in zip(rgbs, palette):
+        rgba.parse(hexv)
+
+    term = Vte.Terminal()
+    term.set_colors(fg, bg, rgbs)
+    term.set_color_cursor(cursor)
+    term.set_color_cursor_foreground(cursor_fg)
+    term.set_font_from_string("DejaVu Sans Mono 12")
+    term.set_scrollback_lines(4000)
+    term.set_mouse_autohide(True)
+
+    # The terminal reports its title up into the window so the shell's focused
+    # app label can show it.
+    term.connect("window-title-changed", lambda t: window.set_title(t.get_window_title() or "Terminal"))
+
+    window = Gtk.Window(title="Terminal")
+    window.set_default_size(1060, 680)
+    header = Gtk.HeaderBar()
+    header.set_show_close_button(True)
+    title = Gtk.Label(label="Terminal")
+    title.get_style_context().add_class("title")
+    header.set_custom_title(title)
+    window.set_titlebar(header)
+
+    container = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+    container.get_style_context().add_class("terminal-container")
+    container.pack_start(term, True, True, 0)
+    window.add(container)
+
+    css_provider = Gtk.CssProvider()
+    css_provider.load_from_data(CSS.encode("utf-8"))
+    Gtk.StyleContext.add_provider_for_screen(
+        window.get_screen(), css_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+    )
+
+    # Start the user's real shell. The environment is inherited so PATH and the
+    # model manifest are present; only SHELL is pinned (issue #5 of THE-156).
+    shell = shutil_which("/bin/bash", "/bin/sh") or os.environ.get("SHELL", "/bin/sh")
+    env = [f"{k}={v}" for k, v in os.environ.items()]
+    term.spawn_sync(
+        Vte.PtyFlags.DEFAULT,
+        os.getcwd(),
+        [shell],
+        env,
+        GLib.SpawnFlags.DEFAULT,
+        None,
+        None,
+    )
+
+    window.connect("destroy", Gtk.main_quit)
+    window.show_all()
+    Gtk.main()
+    return 0
+
+
+def shutil_which(*candidates: str) -> str:
+    import shutil
+
+    for candidate in candidates:
+        if os.path.exists(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+    for candidate in candidates:
+        found = shutil.which(candidate)
+        if found:
+            return found
+    return ""
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

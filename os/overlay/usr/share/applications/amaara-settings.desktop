@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Amaara Settings
+Exec=amaara-settings
+Icon=preferences-system
+Terminal=false
+Categories=System;

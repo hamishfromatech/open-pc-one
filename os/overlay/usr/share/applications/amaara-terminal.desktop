@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Amaara Terminal
+Exec=amaara-terminal
+Icon=utilities-terminal
+Terminal=false
+Categories=System;

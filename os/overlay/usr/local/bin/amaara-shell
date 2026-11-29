@@ -48,10 +48,10 @@ ICON_DIR = "/usr/share/amaara/icons"
 APPS = [
     ("browser", "browser.svg", ("chromium", "web-browser"),
      "Browser", ["chromium", "--no-first-run", "--no-default-browser-check"]),
-    ("files", "files.svg", ("Thunar", "system-file-manager", "folder"),
-     "Files", ["thunar"]),
-    ("terminal", "terminal.svg", ("xfce4-terminal", "utilities-terminal"),
-     "Terminal", ["xfce4-terminal"]),
+    ("files", "files.svg", ("system-file-manager", "folder"),
+     "Files", ["amaara-files"]),
+    ("terminal", "terminal.svg", ("utilities-terminal",),
+     "Terminal", ["amaara-terminal"]),
     # Our own settings window, not xfce4-settings-manager: the panes in there
     # describe XFCE, and this machine is not XFCE.
     ("settings", "settings.svg", ("preferences-system", "xfce-settings"),
