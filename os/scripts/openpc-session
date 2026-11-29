@@ -111,10 +111,24 @@ setup_phase() {
 if command -v curl >/dev/null 2>&1    && curl -fsS --max-time 15 "$SETUP_URL/healthz" >/dev/null 2>&1    && [ "$(setup_phase)" != "complete" ]; then
   log "setup is not complete; showing the setup screen at $SETUP_URL"
   CHROME_ARGS+=( --kiosk "$SETUP_URL/" )
-  # The kiosk cannot watch itself. When setup finishes, killing the browser makes
-  # this script exit non-zero, systemd restarts the unit, and the second start
-  # sees phase=complete and opens the agent's desktop. That keeps the whole
-  # handover inside this unit, with no systemctl call from a sandboxed service.
+  # Remember we took the setup-kiosk path so the watcher (started after launch)
+  # can hand the screen over when setup finishes.
+  OPENPC_SETUP_KIOSK=1
+else
+  OPENPC_SETUP_KIOSK=0
+fi
+
+log "starting $CHROME_BIN"
+"$CHROME_BIN" "${CHROME_ARGS[@]}" &
+CHROME_PID=$!
+
+# The kiosk cannot watch itself. When setup finishes, killing the browser makes
+# this script exit non-zero, systemd restarts the unit, and the second start
+# sees phase=complete and opens the agent's desktop. That keeps the whole
+# handover inside this unit, with no systemctl call from a sandboxed service.
+# CHROME_PID must already be set (browser launched above) before this watcher
+# reads it; see THE-157.
+if [ "$OPENPC_SETUP_KIOSK" = "1" ]; then
   (
     while kill -0 "$CHROME_PID" 2>/dev/null; do
       if [ "$(setup_phase)" = "complete" ]; then
@@ -126,10 +140,6 @@ if command -v curl >/dev/null 2>&1    && curl -fsS --max-time 15 "$SETUP_URL/hea
     done
   ) &
 fi
-
-log "starting $CHROME_BIN"
-"$CHROME_BIN" "${CHROME_ARGS[@]}" &
-CHROME_PID=$!
 
 # If Chrome exits, the desktop is useless: fail the unit so systemd restarts it
 # and the LED stops claiming everything is fine.
