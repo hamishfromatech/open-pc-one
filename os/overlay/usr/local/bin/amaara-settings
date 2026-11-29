@@ -24,13 +24,14 @@ import json
 import os
 import shutil
 import subprocess
+import threading
 from pathlib import Path
 
 import gi
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-from gi.repository import Gdk, Gtk  # noqa: E402
+from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
 CREAM = "#F9F4EE"
 CREAM_2 = "#F2E9E0"
@@ -411,18 +412,46 @@ class Settings(Gtk.Window):
             + (f" (feed offers {last['version']})" if last.get("version") else "")
         )
 
-    def _check_updates(self, *_args) -> None:
-        """Run the real client and print its answer, failures included."""
-        self.update_result.set_text("Checking…")
-        while Gtk.events_pending():
-            Gtk.main_iteration()
+    def _check_updates(self, button=None, *_args) -> None:
+        """Run the real client off the GTK main loop; UI stays responsive.
+
+        The updater may block for up to its (bounded) timeout when the feed is
+        unreachable, so it must never run on the GTK main thread. The button and
+        result label are returned to a usable state on both success and failure.
+        """
+        if getattr(self, "_checking_updates", False):
+            return
+        self._checking_updates = True
+        self.update_result.set_text("Checking for updates…")
+        if button is not None:
+            button.set_sensitive(False)
+            button.set_label("Checking…")
+
         binary = shutil.which("amaara-update") or "/opt/openpc/venv/bin/amaara-update"
-        try:
-            done = subprocess.run([binary, "check"], capture_output=True, text=True, timeout=90)
-            message = (done.stdout or "").strip() or (done.stderr or "").strip()
-            self.update_result.set_text(f"{message}  (exit {done.returncode})")
-        except (OSError, subprocess.SubprocessError) as exc:
-            self.update_result.set_text(f"Cannot run the updater: {exc}")
+
+        def worker() -> None:
+            try:
+                done = subprocess.run([binary, "check"], capture_output=True, text=True,
+                                      timeout=90)
+                message = (done.stdout or "").strip() or (done.stderr or "").strip()
+                result_text = f"{message}  (exit {done.returncode})"
+            except (OSError, subprocess.SubprocessError) as exc:
+                result_text = f"Cannot run the updater: {exc}"
+
+            def finish() -> bool:
+                self.update_result.set_text(result_text)
+                self._checking_updates = False
+                if button is not None:
+                    button.set_sensitive(True)
+                    button.set_label("Check for updates")
+                return False
+
+            GLib.idle_add(finish)
+
+        thread = threading.Thread(target=worker, name="amaara-update-check", daemon=True)
+        self._update_thread = thread
+        thread.start()
+        return None
 
 
 def main() -> int:
