@@ -77,3 +77,14 @@ def test_default_opener_is_nonblocking_subprocess(tmp_path, monkeypatch):
     module._default_opener(target)
     assert popen.called
     assert popen.call_args.args[0] == ["xdg-open", str(target)]
+
+def test_activate_file_opener_nonzero_shows_branded_error(tmp_path):
+    module = load_module()
+    window, path = make_window(module, "note.txt", tmp_path, is_dir=False)
+    opener = MagicMock(return_value=2)
+    window.opener = opener
+    window._on_activate(None, path, None)
+    assert opener.called
+    window._show_open_error.assert_called_once()
+    args = window._show_open_error.call_args.args
+    assert args[0] == tmp_path / "note.txt"

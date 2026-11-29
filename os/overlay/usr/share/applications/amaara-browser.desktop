@@ -5,4 +5,5 @@ Comment=Amaara browser
 Exec=amaara-browser %U
 Icon=browser.svg
 Categories=Network;WebBrowser;
+MimeType=text/plain;text/html;application/pdf;image/png;image/jpeg;
 Terminal=false

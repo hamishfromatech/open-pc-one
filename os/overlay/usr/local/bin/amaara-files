@@ -10,6 +10,7 @@ lets the toolbar move between them. No Thunar window chrome, no menu bar.
 from __future__ import annotations
 
 import os
+import threading
 import subprocess
 import sys
 from pathlib import Path
@@ -161,12 +162,55 @@ class FilesWindow(Gtk.Window):
 
     def _launch(self, target: Path) -> bool:
         opener = self._resolve_opener()
+        # The default handler (xdg-open) is dispatched off the GTK main loop so
+        # its wait cannot freeze the UI; its exit status is observed and a
+        # non-zero result is surfaced through the existing branded dialog.
+        if opener is _default_opener:
+            self._launch_default(target)
+            return True
         try:
-            opener(target)
+            result = opener(target)
         except Exception as exc:  # noqa: BLE001 - surface any launcher failure
             self._show_open_error(target, exc)
             return False
+        if isinstance(result, int) and result != 0:
+            self._show_open_error(
+                target, RuntimeError(f"launcher exited with status {result}")
+            )
+            return False
         return True
+
+    def _launch_default(self, target: Path) -> None:
+        def worker() -> None:
+            try:
+                proc = subprocess.Popen(
+                    ["xdg-open", str(target)],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                )
+            except Exception as exc:  # noqa: BLE001
+                try:
+                    GLib.idle_add(self._show_open_error, target, exc)
+                except Exception:  # noqa: BLE001
+                    self._show_open_error(target, exc)
+                return
+            try:
+                rc = proc.wait()
+            except Exception as exc:  # noqa: BLE001
+                rc = 1
+                err = exc
+            else:
+                err = None
+            if rc != 0:
+                exc = err if err is not None else RuntimeError(
+                    f"xdg-open exited with status {rc}"
+                )
+                try:
+                    GLib.idle_add(self._show_open_error, target, exc)
+                except Exception:  # noqa: BLE001
+                    self._show_open_error(target, exc)
+        threading.Thread(target=worker, daemon=True).start()
 
     def _show_open_error(self, target: Path, exc: BaseException) -> None:
         dialog = Gtk.MessageDialog(

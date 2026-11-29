@@ -1,0 +1,6 @@
+[Default Applications]
+text/plain=amaara-browser.desktop
+text/html=amaara-browser.desktop
+application/pdf=amaara-browser.desktop
+image/png=amaara-browser.desktop
+image/jpeg=amaara-browser.desktop

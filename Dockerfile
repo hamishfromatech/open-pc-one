@@ -15,7 +15,7 @@ WORKDIR /app
 
 COPY requirements-dev.txt requirements-docker.txt ./
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends make \
+    && apt-get install -y --no-install-recommends make python3-gi gir1.2-gtk-3.0 \
     && rm -rf /var/lib/apt/lists/* \
     && pip install --no-cache-dir -r requirements-docker.txt
 
