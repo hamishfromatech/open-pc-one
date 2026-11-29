@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""amaara-browser — the AmaaraOS browser surface.
+
+The engine stays Chromium (see docs: no browser rebrand in v1). This wrapper is
+the owned entry point: it carries the Amaara launch flags that strip the stock
+chrome (first-run welcome, default-browser prompt, translation bar, media
+router, sign-in nags) so the page the agent asks for is the page on screen.
+No stock Chromium menu bar in the primary flow beyond the engine's own surface;
+the window chrome comes from the branded xfwm theme and GTK defaults.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+
+CREAM = "#F9F4EE"
+INK = "#0B0908"
+MUTED = "#6E6058"
+RED = "#D72E35"
+HAIR = "#E4D6CA"
+
+
+def main() -> None:
+    args = [
+        "chromium",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--disable-dev-shm-usage",
+        "--disable-background-networking",
+        "--disable-features=Translate,MediaRouter,Sync",
+        "--password-store=basic",
+        "--window-size=1920,1080",
+    ] + sys.argv[1:]
+    os.execvp("chromium", args)
+
+
+if __name__ == "__main__":
+    main()

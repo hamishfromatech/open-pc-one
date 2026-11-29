@@ -47,7 +47,7 @@ ICON_DIR = "/usr/share/amaara/icons"
 #: distribution ships is how an "OS" ends up looking like a Linux screensaver.
 APPS = [
     ("browser", "browser.svg", ("chromium", "web-browser"),
-     "Browser", ["chromium", "--no-first-run", "--no-default-browser-check"]),
+     "Browser", ["amaara-browser"]),
     ("files", "files.svg", ("system-file-manager", "folder"),
      "Files", ["amaara-files"]),
     ("terminal", "terminal.svg", ("utilities-terminal",),

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Browser
+Comment=Amaara browser
+Exec=amaara-browser %U
+Icon=browser.svg
+Categories=Network;WebBrowser;
+Terminal=false
