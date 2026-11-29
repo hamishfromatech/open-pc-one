@@ -7,12 +7,21 @@ chrome (first-run welcome, default-browser prompt, translation bar, media
 router, sign-in nags) so the page the agent asks for is the page on screen.
 No stock Chromium menu bar in the primary flow beyond the engine's own surface;
 the window chrome comes from the branded xfwm theme and GTK defaults.
+
+Crucially, every invocation reuses the *session* profile
+(`$XDG_CONFIG_HOME/chrome`) so that opening a file from Files does not spawn a
+second Chromium process with its own (stock) profile/window. File arguments are
+opened in an app window (`--app=file://...`) which has no tab strip or
+omnibox but still carries this profile.
 """
 
 from __future__ import annotations
 
 import os
 import sys
+from pathlib import Path
+from urllib.parse import urljoin
+from urllib.request import pathname2url
 
 CREAM = "#F9F4EE"
 INK = "#0B0908"
@@ -21,17 +30,72 @@ RED = "#D72E35"
 HAIR = "#E4D6CA"
 
 
+def _chrome_user_dir() -> str:
+    base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(
+        os.path.expanduser("~"), ".config"
+    )
+    return os.path.join(base, "chrome")
+
+
+def _to_app_url(arg: str) -> str | None:
+    """Return an --app= URL for a file argument, else None."""
+    if "://" in arg:
+        if arg.startswith("file:"):
+            return arg
+        return None
+    # Treat bare paths (absolute or relative) as local files.
+    try:
+        p = Path(arg).expanduser()
+    except Exception:
+        return None
+    # Convert any local path to a file:// URL. as_uri() handles escaping.
+    if "/" in arg or "\\" in arg or arg.startswith("."):
+        try:
+            return p.resolve().as_uri()
+        except Exception:
+            return "file://" + pathname2url(str(p))
+    return None
+
+
 def main() -> None:
-    args = [
+    user_data_dir = _chrome_user_dir()
+
+    base_flags = [
         "chromium",
         "--no-first-run",
         "--no-default-browser-check",
         "--disable-dev-shm-usage",
         "--disable-background-networking",
-        "--disable-features=Translate,MediaRouter,Sync",
+        "--disable-features=Translate,MediaRouter",
         "--password-store=basic",
+        f"--user-data-dir={user_data_dir}",
         "--window-size=1920,1080",
-    ] + sys.argv[1:]
+        "--start-maximized",
+    ]
+
+    rest = list(sys.argv[1:])
+
+    # Determine whether this is a "file" invocation: any argument that resolves
+    # to a local file (or a file:// URL). Those open in a chromeless app window
+    # so the branded surface stays intact and no second profile is created.
+    app_urls = []
+    pass_through = []
+    for a in rest:
+        if a.startswith("-"):
+            pass_through.append(a)
+            continue
+        url = _to_app_url(a)
+        if url is not None:
+            app_urls.append(url)
+        else:
+            pass_through.append(a)
+
+    args = list(base_flags)
+    if app_urls:
+        for u in app_urls:
+            args.append(f"--app={u}")
+    args.extend(pass_through)
+
     os.execvp("chromium", args)
 
 
