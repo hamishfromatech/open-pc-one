@@ -1,0 +1,20 @@
+[Unit]
+Description=AmaaraOS recovery surface (owned terminal, not raw init)
+Documentation=https://github.com/hamishfromatech/open-pc-one
+After=openpc.target
+Wants=openpc.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/amaara-recover
+StandardInput=tty
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/tty2
+TTYReset=yes
+TTYVHangup=yes
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=openpc.target

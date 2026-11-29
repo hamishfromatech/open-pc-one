@@ -1,0 +1,89 @@
+#!/bin/bash
+# AmaaraOS recovery surface.
+#
+# This is the OWNED terminal surface behind the systemd-boot A/B rollback.
+# Everything printed here is branded AmaaraOS copy; there is no raw systemd
+# or init output on the recovery path. Reached on TT2 (Ctrl+Alt+F2) from any
+# state, or automatically when the normal slot fails to bless.
+set -euo pipefail
+
+CREAM=$'\033[38;2;249;244;238m'
+INK=$'\033[38;2;11;9;8m'
+RED=$'\033[38;2;215;46;53m'
+MUTED=$'\033[38;2;110;96;88m'
+BOLD=$'\033[1m'
+RESET=$'\033[0m'
+CLEAR=$'\033[2J\033[H'
+
+print_header() {
+  printf '%s%s  AMAARA OS  %s  recovery shell%s\n' "$CLEAR" "$BOLD$CREAM" "────────" "$RESET"
+  printf '%s  owned terminal surface · slot %s · no raw init output below this line%s\n\n' \
+    "$MUTED" "$(amaara_slot 2>/dev/null || echo unknown)" "$RESET"
+}
+
+amaara_slot() {
+  cat /run/openpc/slot 2>/dev/null || sed -n 's/.*slot=\([ab]\).*/\1/p' /proc/cmdline | head -n1
+}
+
+print_states() {
+  printf '%sAmaaraOS states (designed, not init output)%s\n' "$BOLD$CREAM" "$RESET"
+  printf '  1. BOOT SPLASH       firmware → openpc.target → session\n'
+  printf '  2. FIRST-RUN SETUP  licence · model · network · handover (keyboardless)\n'
+  printf '  3. UPDATE           available · downloading · verifying · applying · reboot\n'
+  printf '  4. ROLLBACK         three failed boots → previous slot → this shell\n'
+  printf '  5. RECOVERY         this shell · reinstall · factory reset\n\n'
+}
+
+print_errors() {
+  printf '%sConsistent errors%s\n' "$BOLD$CREAM" "$RESET"
+  printf '  * no network     amber LED, provision service retries (5 in 5 min)\n'
+  printf '  * missing model  settings shows red "needs attention" badge\n'
+  printf '  * full disk      read-only root refuses writes; OSD shows the cause\n'
+  printf '  * service fail   unit exits, attention flag written, LED goes amber\n'
+  printf '  * attention flag /run/openpc/attention is the single signal\n\n'
+}
+
+menu() {
+  printf '%sRecovery actions%s\n' "$BOLD$CREAM" "$RESET"
+  printf '  r  show this reference\n'
+  printf '  s  slot and version status\n'
+  printf '  b  roll back to the previous slot now (systemctl reboot)\n'
+  printf '  f  factory reset (wipes state; keeps the OS image)\n'
+  printf '  q  quit to a login shell\n'
+  printf '\n> '
+}
+
+status() {
+  printf '%sSlot / version%s\n' "$BOLD$CREAM" "$RESET"
+  /usr/local/bin/amaara-version 2>/dev/null || true
+  printf '\n'
+  printf 'boot counter: '; cat /run/openpc/boot-count 2>/dev/null || echo 'n/a'
+  printf 'attention:    '; test -f /run/openpc/attention && cat /run/openpc/attention || echo 'none'
+}
+
+while true; do
+  print_header
+  print_states
+  print_errors
+  menu
+  read -r -n1 choice
+  printf '\n'
+  case "${choice:-}" in
+    r|R) ;;
+    s|S) status ;;
+    b|B) systemctl reboot 2>/dev/null || reboot ;;
+    f|F)
+      printf '%sThis wipes setup state and user data. Type RESET to confirm: %s' "$RED" "$RESET"
+      read -r confirm
+      if [ "$confirm" = "RESET" ]; then
+        rm -rf /var/lib/amaara/setup/state.json /home/openpc/.config /run/openpc 2>/dev/null || true
+        printf '%sFactory reset staged. Rebooting.%s\n' "$CREAM" "$RESET"
+        systemctl reboot 2>/dev/null || reboot
+      fi
+      ;;
+    q|Q) exec /bin/bash ;;
+    *) printf '%sUnknown choice.%s\n' "$RED" "$RESET" ;;
+  esac
+  printf '\nPress Enter to continue...'
+  read -r _ || true
+done

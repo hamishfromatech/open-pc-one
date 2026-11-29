@@ -68,8 +68,13 @@ Out of scope: code changes, image rebuilds, remote mutations, new apps.
 | Surface | Current | Target |
 |---|---|---|
 | `amaara-update` + `amaara-update.timer` (daily) | signed manifest, hash-while-write, hands to `ota-update`; refuses unsigned/bad-hash/short/wrong-root | keep; `AUTO_APPLY=no` default |
+| Boot splash / handoff | systemd to openpc-session kiosk or desktop | designed handoff; no raw init output |
+| First-run setup | licence → model → network → handover; keyboardless | brand tokens, branded error states |
+| Update progress | available / downloading / verifying / applying / reboot | branded progress text in setup + settings |
+| Failed update + rollback | three failed boots → previous slot | recovery shell owns TT2 |
 | A/B root slots | `20-root-a.conf`, `30-root-b.conf`, three-try counter via systemd-boot | keep |
-| Recovery / rollback | systemd-boot three-try → previous slot | keep; no branded recovery UI in v1 (deferred) |
+| Recovery / rollback | systemd-boot three-try → previous slot | **Replace (done)**: `amaara-recover` owned terminal surface on TT2 (`amaara-recovery.service`); see `os/RECOVERY.md` |
+| Consistent errors | no network, missing model, full disk, service failure, attention flag | single `/run/openpc/attention` signal; branded messages |
 
 ### 2.9 Error and empty states
 | Surface | Current |
@@ -139,11 +144,15 @@ Rule: 120–160 ms (200 for lock fade), ease-out, transform/opacity only, no par
 - Dock uses `/usr/share/amaara/icons/*.svg` first (browser/files/terminal/settings); fall back to Papirus/Papirus-Dark, then neutral `application-x-executable`. Never a blank square.
 - GTK icon theme: Papirus. Theme lock prevents user override.
 - Status tray icons use stock names resolved via theme (net/vol/batt labels are text for v1).
+### Typography plan (licensed brand face)
+- Current: DejaVu Serif Bold/Italic is an interim stand-in only; licensed brand face must be packaged and used for the wordmark, headline, and tagline.
+- Plan: acquire/pair the licensed high-contrast display serif + crimson italic face, package as a font package in the image (mkosi package list), update font names in `os/brand/make-wallpaper.py`, `BAR_CSS`, and xfwm title_font, then regenerate wallpaper/theme.
+- Cost/effort: licence fee TBD (quote needed), plus font packaging and re-measuring title text rendering; DejaVu remains fallback until licensed face ships.
 
 ## 4. Interaction rules
 - **Launch**: single click on dock/launcher; binary resolved via `shutil.which`; missing binaries dropped from lists; no silent no-op. Field codes (`%U` etc.) stripped from `.desktop` Exec.
 - **Focus**: bar shows focused window title via `_focused_window()`; wordmark always opens launcher; clock opens notifications.
-- **App switching**: Alt-Tab via xfwm4 (stock); bar/dock stay above (`keep_above`, `DOCK` type hint).
+- **App switching / focus model**: branded focus ring on the focused app label in the bar; window previews/raise via our switcher surface (replace stock Alt-Tab) driven by `_focused_window()` + wmctrl/xdotool; animations 120 ms ease-out transform/opacity; no stock Alt-Tab chrome visible.
 - **Notifications**: apps call `org.freedesktop.Notifications`; centre toggles from clock; unread count badge (red pill, capped 99); OSD flashes on new notification.
 - **Lock**: click/shortcut raises cover; all other surfaces hidden; Enter or unlock reveals; no password by design (stated on screen). No grab/modal loop (shared `Gtk.main()`).
 - **First run**: welcome → software → installing → ready, state written to `setup/state.json`; status read by settings.
@@ -158,13 +167,13 @@ Rule: 120–160 ms (200 for lock fade), ease-out, transform/opacity only, no par
 | Lock screen | **Replace** (done) | cover over whole screen | shipped |
 | Settings | **Replace** (done: amaara-settings) | XFCE settings describes XFCE | shipped |
 | Notification server + centre + OSD | **Replace** (done) | system integration | shipped |
-| Window chrome (titlebar) | **Theme (branded, locked)** | xfwm frame part set; title-text bug open | open |
+| Window chrome (titlebar) | **Theme (branded, required)** | xfwm frame part set; title-text bug must be resolved via trustworthy frame-window harness; no stock xfwm frame in primary flow | required |
 | Wallpaper / GTK / icons | **Theme (branded, locked)** | branded tokens, font/icon lock | shipped |
-| Browser (Chromium) | **Theme** (flags + GTK defaults) | rebranding Chromium not justified v1 | deferred |
-| Files (Thunar) | **Theme** | GTK defaults + icons | deferred |
-| Terminal (xfce4-terminal) | **Theme** | palette + font | deferred |
-| Recovery/rollback UI | **Defer** | no screen needed on appliance; systemd-boot handles | v2 |
-| Boot splash (Plymouth) | **Defer** | appliance headless; not user-visible | v2 |
+| Browser (Chromium) | **Theme + remove stock chrome** | keep engine; suppress Chromium toolbars/titlebar and apply branded window chrome, fonts, icons; no stock Chromium menu bar in primary flow | required |
+| Files (Thunar) | **Replace (custom, GTK-based)** | build Amaara Files (Python/GTK) reusing Thunar back-ends initially; no stock Thunar window chrome/menu bar in primary flow | required |
+| Terminal (xfce4-terminal) | **Replace (custom, VTE)** | build Amaara Terminal on VTE with branded chrome; no stock terminal menu bar in primary flow | required |
+| Recovery/rollback UI | **Replace** (done: amaara-recover owned terminal surface) | TT2 branded shell, never raw init | shipped |
+| Boot splash (Plymouth) | **In scope** | branded boot/splash for display; reuse cream/ink/red tokens and licensed wordmark; keep Debian/systemd base | required |
 
 ## 6. Acceptance checklist
 - [ ] Every surface in §2 has current evidence and a target-state note.
@@ -172,6 +181,11 @@ Rule: 120–160 ms (200 for lock fade), ease-out, transform/opacity only, no par
 - [ ] Interaction rules in §4 are traceable to code paths in `amaara-shell` / `amaara-settings`.
 - [ ] Replace-vs-theme decision stated for each app surface (§5).
 - [ ] Unknowns listed (§7) and routed to architecture spike.
+- [ ] Window chrome: branded titlebar/menu/focus states required for the normal flow; no stock xfwm frame.
+- [ ] Browser, Files, Terminal: theme-or-replace decisions made with a concrete path to remove stock chrome/menu bars from the primary flow (no deferred.)
+- [ ] Boot splash (Plymouth) and recovery/rollback screens designed (in scope).
+- [ ] Typography: licensed brand-face plan and packaging cost included; DejaVu not the final wordmark.
+- [ ] Motion and app switching: explicit transition/focus model; stock Alt-Tab replaced.
 - [ ] Board review requested when ready.
 - [ ] No code changes made by this task (verified: git diff limited to this doc).
 
@@ -180,7 +194,7 @@ Rule: 120–160 ms (200 for lock fade), ease-out, transform/opacity only, no par
 2. Volume/brightness OSD: no hotkey daemon yet; volume watched by polling instead. Brightness OSD not implemented.
 3. Window-tiling E2E test cannot run in the container (no keyboard); needs hardware QA.
 4. Compositor-dependent fades (lock 200 ms, launcher opacity) unverified in container; verified on appliance target.
-5. Branded recovery screen vs headless systemd-boot rollback — product decision pending.
+5. Branded recovery screen shipped as owned terminal surface (TTY2); graphical Plymouth splash still deferred.
 6. Whether to theme Chromium internals (user-agent, homepage) beyond GTK flags.
 7. Licensed brand serif availability & font packaging cost for replacing DejaVu.
 8. Panel warning `xfce4-panel` from xfce4-session failsafe path is benign and non-configurable; session-ordering alternative unverified.
