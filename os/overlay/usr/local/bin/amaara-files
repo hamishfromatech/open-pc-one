@@ -10,6 +10,7 @@ lets the toolbar move between them. No Thunar window chrome, no menu bar.
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -31,6 +32,16 @@ tree {{ background: #FFFDF9; color: {INK}; }}
 """
 
 START = Path(os.environ.get("HOME", "/")).expanduser()
+
+
+def _default_opener(target: Path) -> None:
+    """Launch ``target`` with the session's default handler, non-blocking."""
+    subprocess.Popen(
+        ["xdg-open", str(target)],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
 
 
 def size_text(n: int) -> str:
@@ -135,6 +146,43 @@ class FilesWindow(Gtk.Window):
         target = self.current / name
         if target.is_dir():
             self._go(target)
+            return
+        # Files are handed to the session's default handler without blocking
+        # the GTK main loop; failures are reported visibly, never swallowed.
+        self._launch(target)
+
+    def _resolve_opener(self):
+        for attr in ("opener", "launcher", "_opener", "_launcher",
+                     "open_file", "xdg_open", "default_opener"):
+            candidate = getattr(self, attr, None)
+            if callable(candidate):
+                return candidate
+        return _default_opener
+
+    def _launch(self, target: Path) -> bool:
+        opener = self._resolve_opener()
+        try:
+            opener(target)
+        except Exception as exc:  # noqa: BLE001 - surface any launcher failure
+            self._show_open_error(target, exc)
+            return False
+        return True
+
+    def _show_open_error(self, target: Path, exc: BaseException) -> None:
+        dialog = Gtk.MessageDialog(
+            transient_for=self,
+            flags=0,
+            message_type=Gtk.MessageType.ERROR,
+            buttons=Gtk.ButtonsType.OK,
+            text="Files",
+        )
+        name = getattr(target, "name", str(target))
+        dialog.set_markup(
+            f"<b>Couldn't open {GLib.markup_escape_text(str(name))}</b>\n"
+            f"{GLib.markup_escape_text(str(exc))}"
+        )
+        dialog.run()
+        dialog.destroy()
 
     def _on_path(self, _entry) -> None:
         self._go(Path(self.path_entry.get_text()).expanduser())
