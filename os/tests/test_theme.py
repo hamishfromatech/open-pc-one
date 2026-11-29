@@ -14,6 +14,8 @@ from pathlib import Path
 
 import pytest
 
+pytest.importorskip("PIL")
+
 OS = Path(__file__).resolve().parents[1]
 THEME = OS / "overlay" / "usr" / "share" / "themes" / "Amaara" / "xfwm4"
 XFCONF = OS / "overlay" / "etc" / "xdg" / "xfce4" / "xfconf" / "xfce-perchannel-xml"
