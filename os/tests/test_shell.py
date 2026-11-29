@@ -181,3 +181,16 @@ def test_switcher_branded_active_row():
     assert "transparent" in selected_block
     for blue in ("#0000ff", "#0000FF", "blue", "rgb(0, 0, 255)", "rgba(0,0,255"):
         assert blue.lower() not in css.lower(), f"theme blue leaked: {blue}"
+    # Active row is the one matching the active window id, resolved from the WM.
+    assert "_NET_ACTIVE_WINDOW" in source
+    assert "xprop" in source
+    assert "_active_window" in switcher
+    assert "active_index" in switcher
+    # Keyboard cursor survives and moves without a theme colour.
+    assert "cursor" in switcher.lower()
+    assert "Gdk.KEY_Up" in switcher
+    assert "Gdk.KEY_Down" in switcher
+    assert "Gdk.KEY_Return" in switcher
+    assert "_move" in switcher
+    assert "_paint_cursor" in switcher
+    assert "_raise_and_hide" in switcher

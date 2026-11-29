@@ -809,6 +809,18 @@ class Launcher(Gtk.Window):
         if event.keyval == Gdk.KEY_Escape:
             self.hide()
             return True
+        if event.keyval == Gdk.KEY_Up:
+            self._move(-1)
+            return True
+        if event.keyval == Gdk.KEY_Down:
+            self._move(1)
+            return True
+        if event.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+            rows = [c for c in self.list_box.get_children()
+                    if isinstance(c, Gtk.ListBoxRow)]
+            if 0 <= self.cursor < len(self._wids):
+                self._raise_and_hide(self._wids[self.cursor])
+            return True
         return False
 
     def _on_row(self, _list, row) -> None:
@@ -946,6 +958,9 @@ class Switcher(Gtk.Window):
         if visual is not None and screen.is_composited():
             self.set_visual(visual)
         self._rows: list[tuple[str, str]] = []
+        self._wids: list[str] = []
+        self.cursor: int = 0
+        self.active_wid: str | None = None
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         box.get_style_context().add_class("switcher")
         title = Gtk.Label(label="Switch app")
@@ -997,10 +1012,59 @@ class Switcher(Gtk.Window):
         elif shutil.which("xdotool") is not None:
             subprocess.run(["xdotool", "windowactivate", wid], check=False, timeout=2)
 
+    @staticmethod
+    def _norm_wid(wid) -> int | str:
+        try:
+            return int(str(wid), 16)
+        except (ValueError, TypeError):
+            return str(wid).lower().strip()
+
+    def _active_window_id(self) -> str | None:
+        """Resolve the focused window from the root window property."""
+        if shutil.which("xprop") is not None:
+            try:
+                out = subprocess.run(["xprop", "-root", "_NET_ACTIVE_WINDOW"],
+                                     capture_output=True, text=True, timeout=2).stdout
+                for token in out.split():
+                    token = token.strip().rstrip(",")
+                    if token.lower().startswith("0x"):
+                        return token
+            except (OSError, subprocess.SubprocessError):
+                pass
+        # Fallback: ask the WM for the active window id directly.
+        if shutil.which("xdotool") is not None:
+            try:
+                out = subprocess.run(["xdotool", "getactivewindow"], capture_output=True,
+                                     text=True, timeout=2).stdout.strip()
+                if out:
+                    try:
+                        return hex(int(out))
+                    except ValueError:
+                        return out
+            except (OSError, subprocess.SubprocessError):
+                pass
+        return None
+
+    def _active_window(self) -> str | None:
+        return self._active_window_id()
+
     def refresh(self) -> None:
+        windows = self._list_windows()
+        self._rows = windows
+        self._wids = [wid for wid, _title in windows]
+        active = self._active_window_id()
+        self.active_wid = active
+        active_index = None
+        if active is not None:
+            active_norm = self._norm_wid(active)
+            for i, wid in enumerate(self._wids):
+                if self._norm_wid(wid) == active_norm:
+                    active_index = i
+                    break
+
         for child in self.list_box.get_children():
             self.list_box.remove(child)
-        for wid, title in self._list_windows():
+        for wid, title in windows:
             row = Gtk.ListBoxRow()
             label = Gtk.Label(label=title[:60])
             label.set_xalign(0.0)
@@ -1012,13 +1076,41 @@ class Switcher(Gtk.Window):
             empty.set_xalign(0)
             empty.get_style_context().add_class("empty")
             self.list_box.add(empty)
-        # Brand the active row ourselves instead of relying on GTK selection.
+
         rows = [c for c in self.list_box.get_children()
                 if isinstance(c, Gtk.ListBoxRow)]
-        if rows:
-            rows[0].get_style_context().add_class("active")
-            rows[0].get_style_context().add_class("on")
+        # Brand the active row ourselves instead of relying on GTK selection; if
+        # the active window is not in the list, brand none (never the first).
+        if active_index is not None and rows and active_index < len(rows):
+            rows[active_index].get_style_context().add_class("active")
+        # Keep a keyboard cursor that never paints a theme colour.
+        if active_index is not None:
+            self.cursor = active_index
+        elif rows:
+            if self.cursor >= len(rows):
+                self.cursor = 0
+        else:
+            self.cursor = 0
+        self._paint_cursor()
         self.list_box.show_all()
+
+    def _paint_cursor(self) -> None:
+        rows = [c for c in self.list_box.get_children()
+                if isinstance(c, Gtk.ListBoxRow)]
+        for index, child in enumerate(rows):
+            if index == self.cursor:
+                child.get_style_context().add_class("on")
+            else:
+                child.get_style_context().remove_class("on")
+
+    def _move(self, delta: int) -> None:
+        rows = [c for c in self.list_box.get_children()
+                if isinstance(c, Gtk.ListBoxRow)]
+        if not rows:
+            return
+        self.cursor = max(0, min(len(rows) - 1, self.cursor + delta))
+        self._paint_cursor()
+
 
     def _raise_and_hide(self, wid: str) -> None:
         self._raise_window(wid)
@@ -1037,6 +1129,16 @@ class Switcher(Gtk.Window):
     def _on_key(self, _widget, event) -> bool:
         if event.keyval == Gdk.KEY_Escape:
             self.hide()
+            return True
+        if event.keyval == Gdk.KEY_Up:
+            self._move(-1)
+            return True
+        if event.keyval == Gdk.KEY_Down:
+            self._move(1)
+            return True
+        if event.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+            if 0 <= self.cursor < len(self._wids):
+                self._raise_and_hide(self._wids[self.cursor])
             return True
         return False
 
