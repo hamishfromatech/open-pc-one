@@ -138,8 +138,11 @@ setup_ready() {
 }
 
 if [ "$(setup_phase)" = "complete" ]; then
-  # Already set up: do not wait on a service this screen will never show.
+  # Already set up: open the agent surface chromeless. A bare chromium start
+  # would paint stock tab strip/omnibox (THE-166); never do that. about:blank
+  # is the chromeless floor; a branded start page is a follow-up (THE-???).
   OPENPC_SETUP_KIOSK=0
+  CHROME_ARGS+=( --app=about:blank )
 elif setup_ready; then
   log "setup is not complete; showing the setup screen at $SETUP_URL"
   CHROME_ARGS+=( --kiosk "$SETUP_URL/" )
@@ -149,6 +152,7 @@ elif setup_ready; then
 else
   log "setup service did not answer; opening the desktop instead"
   OPENPC_SETUP_KIOSK=0
+  CHROME_ARGS+=( --app=about:blank )
 fi
 
 log "starting $CHROME_BIN"

@@ -90,7 +90,18 @@ def main() -> None:
         else:
             pass_through.append(a)
 
+    # Never exec Chromium without a chromeless app/kiosk target: a bare launch
+    # would paint the stock tab strip and omnibox (THE-166).
+    has_target = bool(app_urls) or any(
+        a == "--kiosk"
+        or a.startswith("--app=")
+        or a.startswith("--kiosk=")
+        for a in pass_through
+    )
+
     args = list(base_flags)
+    if not has_target:
+        args.append("--app=about:blank")
     if app_urls:
         for u in app_urls:
             args.append(f"--app={u}")

@@ -47,7 +47,7 @@ ICON_DIR = "/usr/share/amaara/icons"
 #: distribution ships is how an "OS" ends up looking like a Linux screensaver.
 APPS = [
     ("browser", "browser.svg", ("chromium", "web-browser"),
-     "Browser", ["amaara-browser"]),
+     "Browser", ["amaara-browser", "--app=about:blank"]),
     ("files", "files.svg", ("system-file-manager", "folder"),
      "Files", ["amaara-files"]),
     ("terminal", "terminal.svg", ("utilities-terminal",),
@@ -827,10 +827,7 @@ class Launcher(Gtk.Window):
             self._move(1)
             return True
         if event.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
-            rows = [c for c in self.list_box.get_children()
-                    if isinstance(c, Gtk.ListBoxRow)]
-            if 0 <= self.cursor < len(self._wids):
-                self._raise_and_hide(self._wids[self.cursor])
+            self._open_index(self.current)
             return True
         return False
 
