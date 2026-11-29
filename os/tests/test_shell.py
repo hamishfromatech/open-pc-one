@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+import os
+import subprocess
 
 OS = Path(__file__).resolve().parents[1]
 OVERLAY = OS / "overlay"
 SHELL = OVERLAY / "usr" / "local" / "bin" / "amaara-shell"
 SESSION = OS / "scripts" / "openpc-session"
+BROWSER = OVERLAY / "usr" / "local" / "bin" / "amaara-browser"
 MKOSI = OS / "image" / "mkosi.conf"
 GTK = OVERLAY / "etc" / "xdg" / "gtk-3.0" / "settings.ini"
 
@@ -194,3 +197,46 @@ def test_switcher_branded_active_row():
     assert "_move" in switcher
     assert "_paint_cursor" in switcher
     assert "_raise_and_hide" in switcher
+
+
+def test_openpc_session_completed_branch_is_chromeless():
+    session = SESSION.read_text()
+    # Both the completed branch and the no-service fallback must open an app
+    # window, never a bare Chromium start (THE-166).
+    assert session.count("--app=about:blank") >= 2, (
+        "completed/no-service branch leaves a bare Chromium start"
+    )
+    # Setup branch keeps the kiosk target.
+    assert '--kiosk "$SETUP_URL/"' in session
+
+
+def test_amaara_shell_dock_browser_entry_is_chromeless():
+    source = SHELL.read_text()
+    assert "amaara-browser" in source
+    # The Browser dock entry must carry a chromeless target.
+    assert '["amaara-browser", "--app=about:blank"]' in source
+
+
+def test_amaara_browser_bare_invocation_is_chromeless(tmp_path):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    stub = bin_dir / "chromium"
+    stub.write_text(
+        "#!/bin/sh\n"
+        'printf \'%s\\n\' "$@" > "$ARGV_FILE"\n'
+        "exit 0\n"
+    )
+    stub.chmod(0o755)
+    argv_file = tmp_path / "argv"
+    env = os.environ.copy()
+    env["PATH"] = str(bin_dir) + os.pathsep + env.get("PATH", "")
+    env["ARGV_FILE"] = str(argv_file)
+    env["XDG_CONFIG_HOME"] = str(tmp_path / "config")
+    subprocess.run([str(BROWSER)], env=env, check=True)
+    argv = argv_file.read_text().splitlines()
+    assert any(
+        a == "--app=about:blank"
+        or a.startswith("--app=")
+        or a.startswith("--kiosk")
+        for a in argv
+    ), argv
