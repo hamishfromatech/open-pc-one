@@ -250,7 +250,7 @@ jobs:
       - name: Cold-boot the image in QEMU
         run: |
           set -euo pipefail
-          IMAGE="$(ls "$MKOSI_OUTPUT"/openpc-one*.raw | head -1)"
+          IMAGE="$(ls "$MKOSI_OUTPUT"/amaaraos-one*.raw | head -1)"
           echo "image: $IMAGE"
           sudo mkdir -p /mnt/img
           LOOP="$(sudo losetup -Pf --show "$IMAGE")"
@@ -471,7 +471,7 @@ jobs:
           set -euo pipefail
           # Match the .raw file, not mkosi's extensionless symlink to it:
           # zstd refuses to compress a symlink ("is a symbolic link, ignoring").
-          IMAGE="$(ls -1 "$MKOSI_OUTPUT"/openpc-one*.raw | head -1)"
+          IMAGE="$(ls -1 "$MKOSI_OUTPUT"/amaaraos-one*.raw | head -1)"
           zstd -T0 -6 -o /tmp/openpc-one-image.zst "$IMAGE"
           ls -lh /tmp/openpc-one-image.zst
 
