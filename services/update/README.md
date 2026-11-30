@@ -4,7 +4,7 @@ The signed update client for AmaaraOS. It refuses more than it accepts:
 
 | Condition | Result |
 |---|---|
-| no `FEED_URL` configured | refuse, download nothing |
+| no `FEED_URL` configured | succeed (no-op), download nothing |
 | no `/etc/amaara/update.pub` | refuse — an update client without a key is a remote shell |
 | signature does not verify | refuse |
 | manifest is for another channel | refuse |

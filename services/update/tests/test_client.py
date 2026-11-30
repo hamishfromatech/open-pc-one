@@ -165,3 +165,42 @@ def test_sign_round_trips_through_the_written_file(tmp_path, keypair_path):
     assert cli.cmd_verify(signed, public) == 0
     # and the same document fails against a different key
     assert cli.cmd_verify(signed, keypair_path) == cli.EXIT_REFUSED
+
+
+def test_check_empty_feed_is_a_successful_noop(tmp_path, monkeypatch):
+    # Default config ships FEED_URL= (empty). A cold-boot `systemctl` run must
+    # not fail the amaara-update unit for "no feed configured".
+    called = {"resolve": 0, "download": 0}
+
+    def fake_resolve(config, key):
+        called["resolve"] += 1
+        raise AssertionError("resolve_manifest must not be called with an empty feed")
+
+    monkeypatch.setattr(cli, "resolve_manifest", fake_resolve)
+    monkeypatch.setattr(cli, "download", lambda *a, **k: called.__setitem__("download", called["download"] + 1))
+    state = tmp_path / "state"
+    assert cli.cmd_check(cli.Config(feed_url=""), tmp_path / "no.pub", state) == cli.EXIT_OK
+    assert called == {"resolve": 0, "download": 0}
+    recorded = json.loads((state / "last-check.json").read_text())
+    assert recorded["status"] == "no-feed-configured"
+    assert recorded["version"] is None
+    assert recorded["channel"] is None
+
+
+def test_apply_empty_feed_does_not_download_or_write_a_slot(tmp_path, monkeypatch):
+    called = {"resolve": 0, "download": 0, "ota": 0}
+
+    def fake_resolve(config, key):
+        called["resolve"] += 1
+        raise AssertionError("resolve_manifest must not be called with an empty feed")
+
+    monkeypatch.setattr(cli, "resolve_manifest", fake_resolve)
+    monkeypatch.setattr(cli, "download", lambda *a, **k: called.__setitem__("download", called["download"] + 1))
+    monkeypatch.setattr(cli, "OTA_UPDATE", str(tmp_path / "missing-ota"))
+    state = tmp_path / "state"
+    staging = tmp_path / "staging"
+    assert cli.cmd_apply(cli.Config(feed_url=""), tmp_path / "no.pub", state, staging, False) == cli.EXIT_OK
+    assert called == {"resolve": 0, "download": 0, "ota": 0}
+    assert not list(staging.glob("*.raw")) if staging.exists() else True
+    recorded = json.loads((state / "last-check.json").read_text())
+    assert recorded["status"] == "no-feed-configured"

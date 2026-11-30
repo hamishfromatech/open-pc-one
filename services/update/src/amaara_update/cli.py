@@ -155,6 +155,13 @@ def _now() -> str:
 
 # --- commands --------------------------------------------------------------- #
 def cmd_check(config: Config, key_path: Path, state: Path) -> int:
+    # An empty feed URL is the documented default: there is simply no feed to
+    # talk to. That is a successful no-op, not a failure, so an appliance with
+    # no feed configured still boots with zero failed units.
+    if not config.feed_url:
+        print("amaara-update: no FEED_URL configured; updates disabled (no-op)")
+        record(state, None, "no-feed-configured")
+        return EXIT_OK
     try:
         manifest = resolve_manifest(config, key_path)
     except ConnectionError as exc:
@@ -181,6 +188,12 @@ def cmd_check(config: Config, key_path: Path, state: Path) -> int:
 
 
 def cmd_apply(config: Config, key_path: Path, state: Path, staging: Path, dry_run: bool) -> int:
+    # An empty feed URL is the documented default: there is nothing to download,
+    # verify, or write to a slot. Succeed without touching the disk.
+    if not config.feed_url:
+        print("amaara-update: no FEED_URL configured; updates disabled (no-op)")
+        record(state, None, "no-feed-configured")
+        return EXIT_OK
     try:
         manifest = resolve_manifest(config, key_path)
     except ConnectionError as exc:
