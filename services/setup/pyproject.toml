@@ -8,7 +8,7 @@ version = "1.0.0"
 description = "AmaaraOS first-boot setup: license keys, install profiles, local UI"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = { text = "LicenseRef-MITNC-1.0" }
 authors = [{ name = "The A-Tech Corporation PTY LTD" }]
 # Pinned exactly, like the engine: an unattended appliance must not receive an
 # unpinned update. cryptography is already in the image for the engine.

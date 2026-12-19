@@ -7,7 +7,7 @@ name = "openpc-provisioning"
 version = "0.1.0"
 description = "Open-PC One: first-boot WiFi provisioning over BLE, then mDNS"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = { text = "LicenseRef-MITNC-1.0" }
 authors = [{ name = "The A-Tech Corporation PTY LTD" }]
 dependencies = []
 

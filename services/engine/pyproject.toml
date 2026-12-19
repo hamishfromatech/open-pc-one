@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Open-PC One: bridges a-coder-cli RPC (JSONL stdio) to a WSS edge"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = { text = "LicenseRef-MITNC-1.0" }
 authors = [{ name = "The A-Tech Corporation PTY LTD" }]
 # Pinned exactly: an unattended appliance must not receive an unpinned update.
 dependencies = [

@@ -7,7 +7,7 @@ name = "openpc-led"
 version = "0.1.0"
 description = "Open-PC One: the four-state status LED as a single systemd service"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = { text = "LicenseRef-MITNC-1.0" }
 authors = [{ name = "The A-Tech Corporation PTY LTD" }]
 dependencies = []
 
